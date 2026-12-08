@@ -274,10 +274,30 @@ try {
   try {
     if (token) {
       const kepala = headerRest(ANON, token);
-      for (const id of dibuat.entries) await rest(`entries?id=eq.${id}`, { method: 'DELETE', headers: kepala }).catch(() => {});
-      for (const id of dibuat.people) await rest(`people?id=eq.${id}`, { method: 'DELETE', headers: kepala }).catch(() => {});
-      const { data: sisa } = await rest(`entries?catatan=eq.${TANDA}&select=id`, { headers: kepala }).catch(() => ({ data: [] }));
-      lap.sama('baris uji terhapus bersih dari server', (sisa || []).length, 0);
+      // Skema sengaja tidak punya policy DELETE (lihat supabase/schema.sql),
+      // jadi pengguna biasa tidak bisa memusnahkan baris. Pembersihan memakai
+      // service_role bila ada; tanpa itu baris uji hanya bisa ditandai terhapus
+      // dan itu dilaporkan apa adanya, bukan dibiarkan terlihat lulus.
+      const SERVICE = process.env.SUPABASE_SERVICE_KEY || '';
+      if (SERVICE) {
+        const svc = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' };
+        for (const id of dibuat.entries) await rest(`entries?id=eq.${id}`, { method: 'DELETE', headers: svc }).catch(() => {});
+        for (const id of dibuat.people) await rest(`people?id=eq.${id}`, { method: 'DELETE', headers: svc }).catch(() => {});
+        const { data: sisa } = await rest(`entries?catatan=eq.${TANDA}&select=id`, { headers: kepala }).catch(() => ({ data: [] }));
+        lap.sama('baris uji terhapus bersih dari server', (sisa || []).length, 0);
+      } else {
+        const stempel = new Date().toISOString();
+        for (const id of dibuat.entries) {
+          await rest(`entries?id=eq.${id}`, { method: 'PATCH', headers: kepala, body: { deleted_at: stempel } }).catch(() => {});
+        }
+        for (const id of dibuat.people) {
+          await rest(`people?id=eq.${id}`, { method: 'PATCH', headers: kepala, body: { deleted_at: stempel } }).catch(() => {});
+        }
+        const { data: hidup } = await rest(`entries?catatan=eq.${TANDA}&deleted_at=is.null&select=id`, { headers: kepala })
+          .catch(() => ({ data: [] }));
+        lap.sama('baris uji tidak ada lagi yang aktif', (hidup || []).length, 0);
+        lap.info(`baris uji ditandai terhapus, bukan dimusnahkan (tidak ada SUPABASE_SERVICE_KEY). Cari "${TANDA}" bila ingin membersihkan tuntas.`);
+      }
     }
   } catch (err) {
     console.error(`  (bersih-bersih tidak sempurna: ${err.message} — cari baris bernama ${TANDA})`);
