@@ -23,6 +23,7 @@ const ALAMAT = `http://localhost:${PORT}`;
 const SEED = join(AKAR, '__smoke-seed.html');
 const AKSI = join(AKAR, '__smoke-aksi.html');
 const CACHE_HTML = join(AKAR, '__smoke-cache.html');
+const AUTH_HTML = join(AKAR, '__smoke-auth.html');
 
 const KANDIDAT_BROWSER = [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -67,7 +68,7 @@ function cariBrowser() {
 }
 
 async function dom(browser, profil, url, budget = 5000) {
-  const { stdout } = await jalankan(browser, [
+  const argv = [
     '--headless=new',
     '--disable-gpu',
     '--no-first-run',
@@ -77,8 +78,22 @@ async function dom(browser, profil, url, budget = 5000) {
     `--virtual-time-budget=${budget}`,
     '--dump-dom',
     url,
-  ], { timeout: 45000, maxBuffer: 32 * 1024 * 1024, windowsHide: true });
-  return stdout;
+  ];
+  const opsi = { timeout: 45000, maxBuffer: 32 * 1024 * 1024, windowsHide: true };
+  try {
+    const { stdout } = await jalankan(browser, argv, opsi);
+    return stdout;
+  } catch (err) {
+    // Edge kadang keluar dengan kode bukan 0 saat menutup diri, terutama karena
+    // profil yang sama dipakai berurutan oleh puluhan proses di sini. Selama DOM
+    // sudah tercetak, hasilnya tetap sah; kalau benar-benar kosong, beri jeda
+    // agar kunci profil lepas lalu coba sekali lagi sebelum menyerah. Tanpa ini
+    // satu kedipan membuat seluruh uji asap berhenti di tengah jalan.
+    if (typeof err?.stdout === 'string' && err.stdout.trim()) return err.stdout;
+    await new Promise((r) => setTimeout(r, 2000));
+    const { stdout } = await jalankan(browser, argv, opsi);
+    return stdout;
+  }
 }
 
 async function tungguServer(batasMs = 10000) {
@@ -109,6 +124,7 @@ const bersihkan = () => {
   try { rmSync(SEED, { force: true }); } catch { /* tidak ada */ }
   try { rmSync(AKSI, { force: true }); } catch { /* tidak ada */ }
   try { rmSync(CACHE_HTML, { force: true }); } catch { /* tidak ada */ }
+  try { rmSync(AUTH_HTML, { force: true }); } catch { /* tidak ada */ }
   try { rmSync(profil, { recursive: true, force: true }); } catch { /* biarkan */ }
 };
 process.on('exit', bersihkan);
@@ -165,7 +181,27 @@ try {
       console.log(`  ok    ${rute}`);
     }
   }
-  // --- fase 3: kesiapan offline ---
+  // --- fase 3: blok autentikasi halaman Pengaturan ---
+  // Halaman sendiri, bukan penanda di daftar RUTE: blok auth baru terisi setelah
+  // render() menunggu sesi(), yang memicu impor dinamis pustaka Supabase. Di
+  // daftar rute itu jadi balapan dengan --virtual-time-budget; di sini render()
+  // di-await, jadi deterministik.
+  copyFileSync(join(AKAR, 'tools', 'smoke-auth.html'), AUTH_HTML);
+  const hasilAuth = await dom(browser, profil, `${ALAMAT}/__smoke-auth.html`, 20000);
+  const isiAuth = (hasilAuth.match(/<pre id="h">([\s\S]*?)<\/pre>/) || [, ''])[1];
+  if (isiAuth.trim().endsWith('AUTH OK')) {
+    lulus++;
+    console.log(`  ok    blok auth Pengaturan (${(isiAuth.match(/^ok   /gm) || []).length} pemeriksaan)`);
+  } else {
+    gagal++;
+    console.error('  GAGAL blok auth Pengaturan:');
+    for (const b of isiAuth.split('\n').filter((x) => x.startsWith('GAGAL'))) console.error(`         ${b}`);
+  }
+
+  // Fase auth mengubah settings; kembalikan data contoh sebelum fase berikutnya.
+  await dom(browser, profil, `${ALAMAT}/__smoke-seed.html`);
+
+  // --- fase 4: kesiapan offline ---
   // Uji utama (deterministik): dalam satu sesi, service worker aktif dan
   // SELURUH daftar precache masuk cache. Inilah yang menentukan aplikasi bisa
   // dibuka tanpa internet.

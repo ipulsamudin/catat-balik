@@ -3,7 +3,7 @@
 import { st, data, setSetting, gantiData, kuota, gudangTersedia } from '../store.js';
 import { antreSemua } from '../db.js';
 import { backupObjek, bacaBackup, namaFile } from '../csv.js';
-import { konfigurasi, terkonfigurasi, simpanKonfigurasi, masuk, daftar, keluar, sesi } from '../supabase.js';
+import { konfigurasi, terkonfigurasi, sumberKonfigurasi, refProject, simpanKonfigurasi, masuk, daftar, keluar, sesi } from '../supabase.js';
 import { sinkron, onStatus, resetCursor, STATUS } from '../sync.js';
 import { esc, ribuan, parseNominal, waktuSingkat } from '../fmt.js';
 import { judul, pada, sukses, galat, banner, tanya, unduhFile, pilihFile, bacaTeks, opsi, nilaiForm } from '../ui.js';
@@ -14,9 +14,16 @@ export const autoReload = false;
 
 let lepasStatus = null;
 
+const ASAL = {
+  bawaan: 'bawaan aplikasi',
+  perangkat: 'disimpan di perangkat ini',
+  kosong: '',
+};
+
 export async function render(host, ctx) {
   const s = data().settings;
   const cfg = konfigurasi();
+  const sumber = sumberKonfigurasi();
   const k = kuota();
 
   host.innerHTML = `
@@ -34,6 +41,23 @@ export async function render(host, ctx) {
         <span id="status-sinkron"><strong>…</strong></span>
       </div>
 
+      <div class="row-between small">
+        <span class="muted">Project</span>
+        <span>${cfg.url
+          ? `<strong>${esc(refProject(cfg.url))}</strong><br><span class="muted">${esc(ASAL[sumber])}</span>`
+          : '<strong>Belum tersambung</strong>'}</span>
+      </div>
+      ${cfg.url ? '<div class="btn-row mt"><button class="btn" type="button" id="uji">Uji koneksi</button></div>' : ''}
+
+      <div id="blok-auth">${cfg.url && cfg.key ? '<p class="small muted">Memeriksa sesi…</p>' : ''}</div>
+    </div>
+
+    <details class="card"${terkonfigurasi() ? '' : ' open'}>
+      <summary><strong>Ubah koneksi</strong></summary>
+      <p class="small muted mt">
+        Hanya perlu diisi bila ingin perangkat ini menunjuk project Supabase lain.
+        Kosongkan keduanya lalu simpan untuk kembali ke bawaan aplikasi.
+      </p>
       <form id="form-cloud">
         <label class="field">
           <span class="lbl">Supabase Project URL</span>
@@ -47,12 +71,9 @@ export async function render(host, ctx) {
         </label>
         <div class="btn-row">
           <button class="btn btn-primary" type="submit">Simpan koneksi</button>
-          ${cfg.url ? '<button class="btn" type="button" id="uji">Uji koneksi</button>' : ''}
         </div>
       </form>
-
-      <div id="blok-auth">${cfg.url && cfg.key ? '<p class="small muted">Memeriksa sesi…</p>' : ''}</div>
-    </div>
+    </details>
 
     <div class="card">
       <h2>Aturan hitung</h2>

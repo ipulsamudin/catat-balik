@@ -1,0 +1,124 @@
+<!doctype html>
+<!--
+  Uji blok autentikasi halaman Pengaturan. Disalin ke akar sebagai
+  __smoke-auth.html oleh tools/smoke.mjs, lalu dihapus lagi.
+
+  Kenapa halaman sendiri, bukan penanda tambahan di daftar rute smoke.mjs:
+  rute di sana dibuka dengan --virtual-time-budget dan blok auth baru terisi
+  setelah render() menunggu sesi() - yang memicu impor dinamis pustaka
+  Supabase. Mencocokkan DOM hasil dump jadi balapan. Di sini render() di-await
+  langsung, sehingga hasilnya deterministik.
+
+  Yang dijaga: blok auth TIDAK boleh diam-diam kosong atau tertinggal di
+  "Memeriksa sesi…". Itu pernah terjadi ketika config.js mulai terisi, karena
+  render() menunggu sesi() sebelum menulis innerHTML.
+-->
+<meta charset="utf-8">
+<title>uji auth</title>
+<pre id="h">menjalankan…</pre>
+<img src="/__lambat?ms=9000" alt="" width="1" height="1">
+<script type="module">
+import * as store from './assets/js/store.js';
+import * as pengaturan from './assets/js/views/pengaturan.js';
+
+// PENGAMAN: halaman ini menulis localStorage dan ikut ter-deploy bersama repo
+// (pages.yml mengunggah '.'). Di luar localhost ia menolak jalan.
+const DI_LOKAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
+if (!DI_LOKAL) {
+  document.getElementById('h').textContent =
+    'Halaman uji internal. Hanya bisa dijalankan di localhost.';
+  document.title = 'uji auth dinonaktifkan';
+  throw new Error('smoke-auth hanya untuk localhost');
+}
+
+const out = [];
+let gagal = 0;
+const cek = (nama, benar, detail = '') => {
+  out.push(`${benar ? 'ok   ' : 'GAGAL'} ${nama}${benar ? '' : ` — ${detail}`}`);
+  if (!benar) gagal++;
+};
+
+const AUTH_KEY = 'catat-balik-auth';
+const ctx = { gambarUlang() {} };
+
+// Host WAJIB terpasang ke dokumen: render() mengisi #blok-auth hanya bila
+// slot.isConnected, dan simpul lepas selalu bernilai false.
+const host = document.createElement('div');
+document.body.appendChild(host);
+
+function sesiPalsu(email) {
+  return JSON.stringify({
+    access_token: 'token-uji-palsu',
+    token_type: 'bearer',
+    expires_in: 31536000,
+    // Jauh di depan supaya supabase-js tidak mencoba menyegarkan token lewat
+    // jaringan - uji ini harus jalan tanpa server.
+    expires_at: Math.floor(Date.now() / 1000) + 31536000,
+    refresh_token: 'refresh-uji-palsu',
+    user: { id: '00000000-0000-4000-8000-000000000001', email },
+  });
+}
+
+async function gambar() {
+  host.innerHTML = '';
+  await pengaturan.render(host, ctx);
+  return host.innerHTML;
+}
+
+// Status terlipat dibaca dari DOM, bukan dari teks innerHTML: atribut boolean
+// diserialisasi sebagai open="" sehingga pencocokan teks mudah meleset.
+const ubahTerbuka = () => host.querySelector('details')?.open === true;
+
+try {
+  // --- 1. Belum terkonfigurasi: blok auth harus kosong ---------------------
+  // Halaman ini sengaja TIDAK memuat config.js, jadi window.CATAT_BALIK tidak
+  // ada dan satu-satunya sumber konfigurasi adalah settings.
+  localStorage.removeItem(AUTH_KEY);
+  store.setSetting('supabaseUrl', '');
+  store.setSetting('anonKey', '');
+  const kosong = await gambar();
+  cek('belum terkonfigurasi: tidak ada formulir login', !kosong.includes('id="form-auth"'));
+  cek('belum terkonfigurasi: tidak tertinggal di "Memeriksa sesi"', !kosong.includes('Memeriksa sesi'));
+  cek('belum terkonfigurasi: baris Project menyebut belum tersambung', kosong.includes('Belum tersambung'));
+  cek('belum terkonfigurasi: formulir ubah koneksi terbuka', ubahTerbuka());
+
+  // --- 2. Sudah login ------------------------------------------------------
+  // Dijalankan SEBELUM kasus "belum login" dan dengan URL berbeda, karena
+  // klien Supabase di-cache per pasangan url|key dan menyimpan sesi di memori:
+  // sesi yang ditanam setelah klien terbentuk tidak akan terbaca.
+  localStorage.setItem(AUTH_KEY, sesiPalsu('uji@contoh.test'));
+  store.setSetting('supabaseUrl', 'https://contoh-sudah-login.supabase.co');
+  store.setSetting('anonKey', 'kunci-uji-palsu-a');
+  const masuk = await gambar();
+  cek('sudah login: menampilkan "Masuk sebagai"', masuk.includes('Masuk sebagai'));
+  cek('sudah login: email pengguna tampil', masuk.includes('uji@contoh.test'));
+  cek('sudah login: tombol Sinkron sekarang ada', masuk.includes('Sinkron sekarang'));
+  cek('sudah login: tidak tertinggal di "Memeriksa sesi"', !masuk.includes('Memeriksa sesi'));
+
+  // --- 3. Terkonfigurasi tapi belum login ----------------------------------
+  localStorage.removeItem(AUTH_KEY);
+  store.setSetting('supabaseUrl', 'https://contoh-belum-login.supabase.co');
+  store.setSetting('anonKey', 'kunci-uji-palsu-b');
+  const belum = await gambar();
+  cek('belum login: formulir email + sandi muncul', belum.includes('id="form-auth"'));
+  cek('belum login: tombol Masuk dan Daftar baru ada',
+    belum.includes('>Masuk<') && belum.includes('Daftar baru'));
+  cek('belum login: tidak tertinggal di "Memeriksa sesi"', !belum.includes('Memeriksa sesi'));
+  cek('belum login: baris Project menyebut sumber perangkat',
+    belum.includes('contoh-belum-login') && belum.includes('disimpan di perangkat ini'));
+  cek('belum login: formulir ubah koneksi terlipat', !ubahTerbuka());
+} catch (err) {
+  cek('jalannya uji auth', false, err && err.stack ? err.stack : String(err));
+}
+
+// Kembalikan ke keadaan bersih supaya fase uji berikutnya tidak terpengaruh.
+try {
+  localStorage.removeItem(AUTH_KEY);
+  store.setSetting('supabaseUrl', '');
+  store.setSetting('anonKey', '');
+} catch { /* abaikan */ }
+
+out.push(gagal ? `AUTH GAGAL (${gagal})` : 'AUTH OK');
+document.getElementById('h').textContent = out.join('\n');
+document.title = gagal ? 'AUTH GAGAL' : 'AUTH OK';
+</script>

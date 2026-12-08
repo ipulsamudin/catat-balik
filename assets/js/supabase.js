@@ -23,6 +23,24 @@ export function terkonfigurasi() {
   return !!(url && key);
 }
 
+/**
+ * Dari mana konfigurasi yang sedang berlaku berasal: 'perangkat' bila diisi
+ * lewat halaman Pengaturan, 'bawaan' bila dari config.js, 'kosong' bila belum
+ * ada. Tinggal di sini supaya aturan prioritas di konfigurasi() cuma ditulis
+ * sekali - halaman Pengaturan memakainya untuk menjelaskan ke pengguna kenapa
+ * kolom penimpa boleh kosong padahal aplikasi sudah tersambung.
+ */
+export function sumberKonfigurasi() {
+  if (!terkonfigurasi()) return 'kosong';
+  const s = st().settings;
+  return (s.supabaseUrl || '').trim() ? 'perangkat' : 'bawaan';
+}
+
+/** Potongan ref dari https://<ref>.supabase.co, untuk ditampilkan ringkas. */
+export function refProject(url = konfigurasi().url) {
+  return (String(url || '').match(/^https:\/\/([^.]+)\./) || [])[1] || '';
+}
+
 export function simpanKonfigurasi(url, key) {
   setSetting('supabaseUrl', String(url || '').trim().replace(/\/+$/, ''));
   setSetting('anonKey', String(key || '').trim());
