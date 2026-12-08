@@ -71,6 +71,14 @@ self.addEventListener('fetch', (event) => {
   // offline supaya mesin sinkron tahu harus mengantre ulang.
   if (url.origin !== location.origin) return;
 
+  // Endpoint penunda milik tools/serve.mjs, hanya ada saat pengembangan.
+  // Halaman uji memakainya untuk MENAHAN event load sampai kerja asinkron
+  // selesai; dilayani dari cache ia balas seketika dan penahannya jadi sia-sia,
+  // membuat DOM ter-dump terlalu dini. Membedakan lewat query tidak menolong
+  // karena pencocokan aset di bawah memakai ignoreSearch - jadi lewatkan
+  // berdasarkan path.
+  if (url.pathname.endsWith('/__lambat')) return;
+
   // Navigasi: coba jaringan, jatuh ke shell dari cache saat offline.
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
