@@ -3,7 +3,7 @@
 import { st, data, setSetting, gantiData, kuota, gudangTersedia } from '../store.js';
 import { antreSemua } from '../db.js';
 import { backupObjek, bacaBackup, namaFile } from '../csv.js';
-import { konfigurasi, terkonfigurasi, sumberKonfigurasi, refProject, simpanKonfigurasi, masuk, daftar, keluar, sesi } from '../supabase.js';
+import { konfigurasi, terkonfigurasi, sumberKonfigurasi, refProject, otomatisAktif, simpanKonfigurasi, masuk, keluar, sesi } from '../supabase.js';
 import { sinkron, onStatus, resetCursor, STATUS } from '../sync.js';
 import { esc, ribuan, parseNominal, waktuSingkat } from '../fmt.js';
 import { judul, pada, sukses, galat, banner, tanya, unduhFile, pilihFile, bacaTeks, opsi, nilaiForm } from '../ui.js';
@@ -149,22 +149,45 @@ export async function render(host, ctx) {
   }
 }
 
+const GARIS = '<hr style="border:0;border-top:1px solid var(--line);margin:.9rem 0">';
+
 function blokAuth(sesiAktif) {
+  const otomatis = otomatisAktif();
+
   if (sesiAktif) {
+    // Tombol Keluar sengaja tidak ada saat akun otomatis aktif: menekannya hanya
+    // membuat aplikasi masuk lagi pada sinkron berikutnya, jadi tombol itu akan
+    // berbohong soal apa yang sebenarnya terjadi.
     return `
-    <hr style="border:0;border-top:1px solid var(--line);margin:.9rem 0">
+    ${GARIS}
     <div class="row-between small">
-      <span class="muted">Masuk sebagai</span>
+      <span class="muted">${otomatis ? 'Masuk otomatis sebagai' : 'Masuk sebagai'}</span>
       <strong>${esc(sesiAktif.user.email || sesiAktif.user.id)}</strong>
     </div>
     <div class="btn-row mt">
       <button class="btn btn-primary" type="button" id="sinkron-now">Sinkron sekarang</button>
       <button class="btn" type="button" id="tarik-ulang">Tarik ulang semua</button>
-      <button class="btn" type="button" id="logout">Keluar</button>
+      ${otomatis ? '' : '<button class="btn" type="button" id="logout">Keluar</button>'}
     </div>`;
   }
+
+  // Akun otomatis ada tapi sesi belum terbentuk - biasanya sedang offline, atau
+  // percobaan masuk barusan gagal dan sedang dalam jeda. Formulir login di sini
+  // hanya akan membingungkan, karena aplikasi memang akan masuk sendiri.
+  if (otomatis) {
+    return `
+    ${GARIS}
+    <p class="small muted">Aplikasi masuk sendiri begitu ada internet. Tidak perlu mengetik apa pun.</p>
+    <div class="btn-row mt">
+      <button class="btn btn-primary" type="button" id="sinkron-now">Coba sekarang</button>
+    </div>`;
+  }
+
+  // Jalan darurat untuk pemasangan dari nol. "Daftar baru" sengaja tidak ada:
+  // pendaftaran publik dimatikan di project ini, jadi tombolnya tidak akan
+  // pernah berhasil dan hanya memancing pesan galat yang membingungkan.
   return `
-  <hr style="border:0;border-top:1px solid var(--line);margin:.9rem 0">
+  ${GARIS}
   <form id="form-auth">
     <div class="fields-2">
       <label class="field">
@@ -178,7 +201,6 @@ function blokAuth(sesiAktif) {
     </div>
     <div class="btn-row">
       <button class="btn btn-primary" type="submit" data-mode="masuk">Masuk</button>
-      <button class="btn" type="submit" data-mode="daftar">Daftar baru</button>
     </div>
   </form>`;
 }
@@ -199,7 +221,7 @@ function ikat(host, ctx) {
     btn.disabled = true;
     try {
       const s = await sinkron();
-      if (s.state === 'perlu-login') banner('Koneksi terbaca. Sekarang masuk atau daftar akun.', { durasi: 4000 });
+      if (s.state === 'perlu-login') banner('Koneksi terbaca. Sekarang masuk dengan akun Anda.', { durasi: 4000 });
       else if (s.state === 'galat') galat(s.pesan || 'Gagal menghubungi Supabase.');
       else sukses('Koneksi berhasil.');
     } finally {
@@ -209,19 +231,10 @@ function ikat(host, ctx) {
 
   pada(host, '#form-auth', 'submit', async (ev) => {
     ev.preventDefault();
-    const mode = ev.submitter?.dataset.mode || 'masuk';
     const v = nilaiForm(ev.target);
     if (!v.email || !v.sandi) { galat('Email dan sandi wajib diisi.'); return; }
     try {
-      if (mode === 'daftar') {
-        const hasil = await daftar(v.email, v.sandi);
-        if (!hasil.session) {
-          banner('Akun dibuat. Cek email untuk konfirmasi, lalu masuk.', { durasi: 7000 });
-          return;
-        }
-      } else {
-        await masuk(v.email, v.sandi);
-      }
+      await masuk(v.email, v.sandi);
       // Data lokal yang sudah ada ikut didorong ke akun ini.
       antreSemua();
       banner('Berhasil masuk. Mengunggah data lokal…', { durasi: 3000 });

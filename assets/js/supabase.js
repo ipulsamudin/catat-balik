@@ -41,6 +41,50 @@ export function refProject(url = konfigurasi().url) {
   return (String(url || '').match(/^https:\/\/([^.]+)\./) || [])[1] || '';
 }
 
+/**
+ * Akun untuk masuk otomatis. SENGAJA hanya dari config.js, tidak dari settings:
+ * penimpa koneksi per perangkat di halaman Pengaturan tidak boleh membawa sandi.
+ */
+export function akunOtomatis() {
+  const g = (typeof window !== 'undefined' && window.CATAT_BALIK) || {};
+  const email = String(g.akunEmail || '').trim();
+  const sandi = String(g.akunSandi || '');
+  return email && sandi ? { email, sandi } : null;
+}
+
+export const otomatisAktif = () => !!akunOtomatis();
+
+let gagalOtomatisPada = 0;
+const JEDA_OTOMATIS = 30000;
+
+/**
+ * Masuk sendiri bila akun otomatis tersedia. TIDAK PERNAH melempar: ini dipanggil
+ * dari jalur sinkron, dan kegagalan login tidak boleh menghentikan apa pun.
+ * Mengembalikan sesi, atau null bila tidak bisa.
+ */
+export async function masukOtomatis() {
+  const akun = akunOtomatis();
+  if (!akun || !terkonfigurasi()) return null;
+
+  // Sesi yang sudah ada selalu didahulukan - murah, dan tetap terbaca saat
+  // offline karena getSession() membaca localStorage lebih dulu.
+  const ada = await sesi();
+  if (ada) return ada;
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+  // Penjadwal sinkron memanggil ini cukup sering; jangan palu server dengan
+  // percobaan yang baru saja gagal.
+  if (Date.now() - gagalOtomatisPada < JEDA_OTOMATIS) return null;
+
+  try {
+    return await masuk(akun.email, akun.sandi);
+  } catch (err) {
+    gagalOtomatisPada = Date.now();
+    console.warn('Masuk otomatis gagal:', err?.message || err);
+    return null;
+  }
+}
+
 export function simpanKonfigurasi(url, key) {
   setSetting('supabaseUrl', String(url || '').trim().replace(/\/+$/, ''));
   setSetting('anonKey', String(key || '').trim());
@@ -134,6 +178,7 @@ function terjemahkan(pesan) {
   if (/Invalid login credentials/i.test(p)) return 'Email atau sandi salah.';
   if (/Email not confirmed/i.test(p)) return 'Email belum dikonfirmasi. Cek kotak masuk email Anda, atau matikan konfirmasi email di Supabase.';
   if (/User already registered/i.test(p)) return 'Email ini sudah terdaftar. Gunakan menu Masuk.';
+  if (/Signups? not allowed/i.test(p)) return 'Pendaftaran akun baru dimatikan di project ini. Gunakan tombol Masuk.';
   if (/Password should be at least/i.test(p)) return 'Sandi minimal 6 karakter.';
   if (/rate limit|too many/i.test(p)) return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
   if (/Failed to fetch|NetworkError|fetch failed/i.test(p)) return 'Tidak bisa menghubungi Supabase. Periksa URL project dan koneksi internet.';

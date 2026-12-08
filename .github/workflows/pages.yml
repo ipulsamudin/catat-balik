@@ -42,6 +42,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+
+      # Kredensial login otomatis disuntik di sini, BUKAN disimpan di repo:
+      # sandi di repo publik pasti ditemukan pemindai kredensial otomatis dan
+      # tersimpan selamanya di riwayat git. Hasil deploy-nya tetap membawa sandi
+      # itu secara terbuka - memang itu yang dikehendaki agar aplikasi bisa
+      # dipakai tanpa login, dengan konsekuensi datanya publik.
+      - name: Suntikkan akun login otomatis ke config.js
+        env:
+          AKUN_EMAIL: ${{ secrets.CATAT_BALIK_EMAIL }}
+          AKUN_SANDI: ${{ secrets.CATAT_BALIK_SANDI }}
+        run: node tools/suntik-config.mjs
+
       # Tidak ada proses build: seluruh isi repo adalah situsnya.
       - uses: actions/upload-pages-artifact@v3
         with:

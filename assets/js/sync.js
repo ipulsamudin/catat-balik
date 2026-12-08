@@ -11,8 +11,8 @@
 // - Hapus = soft delete (deleted_at) supaya penghapusan ikut tersinkron.
 
 import { st, ubah, subscribe } from './store.js';
-import { bersihkanOutbox } from './db.js';
-import { klien, sesi, terkonfigurasi } from './supabase.js';
+import { bersihkanOutbox, antreSemua } from './db.js';
+import { klien, sesi, terkonfigurasi, masukOtomatis } from './supabase.js';
 
 const TABEL = ['people', 'events', 'entries'];
 const BATAS_PUSH = 200;
@@ -78,8 +78,16 @@ export async function sinkron({ diam = false } = {}) {
   setStatus('menyinkron');
   try {
     const c = await klien();
-    const s = await sesi();
+    // Masuk otomatis ditaruh di sini, bukan di urutan boot app.js, supaya SEMUA
+    // jalur ikut tertangani sekaligus: boot, event online, visibilitychange,
+    // interval 5 menit, dan sesi yang kedaluwarsa di tengah jalan.
+    let s = await sesi();
+    if (!s) s = await masukOtomatis();
     if (!s) { setStatus('perlu-login', 'Masuk dulu agar data bisa tersinkron.'); return statusSekarang(); }
+
+    // Perangkat yang baru pertama kali tersambung: dorong seluruh isi lokalnya,
+    // bukan hanya perubahan terakhir. lastSyncAt null = belum pernah tuntas.
+    if (!st().lastSyncAt) antreSemua();
 
     await push(c, s.user.id);
     await pull(c);

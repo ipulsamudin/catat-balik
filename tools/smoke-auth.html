@@ -101,12 +101,41 @@ try {
   store.setSetting('anonKey', 'kunci-uji-palsu-b');
   const belum = await gambar();
   cek('belum login: formulir email + sandi muncul', belum.includes('id="form-auth"'));
-  cek('belum login: tombol Masuk dan Daftar baru ada',
-    belum.includes('>Masuk<') && belum.includes('Daftar baru'));
+  cek('belum login: tombol Masuk ada', belum.includes('>Masuk<'));
   cek('belum login: tidak tertinggal di "Memeriksa sesi"', !belum.includes('Memeriksa sesi'));
   cek('belum login: baris Project menyebut sumber perangkat',
     belum.includes('contoh-belum-login') && belum.includes('disimpan di perangkat ini'));
   cek('belum login: formulir ubah koneksi terlipat', !ubahTerbuka());
+  cek('belum login: tombol "Daftar baru" sudah tidak ada', !belum.includes('Daftar baru'));
+
+  // --- 4. Akun otomatis (login tertanam di config.js) ----------------------
+  // Sesi palsu ditanam lebih dulu supaya sesi() mengembalikannya dari
+  // localStorage dan masuk() tidak pernah tersentuh — uji ini harus bebas
+  // jaringan. URL dibedakan lagi karena klien di-cache per pasangan url|key.
+  localStorage.setItem(AUTH_KEY, sesiPalsu('otomatis@contoh.test'));
+  window.CATAT_BALIK = {
+    supabaseUrl: 'https://contoh-otomatis.supabase.co',
+    anonKey: 'kunci-uji-palsu-c',
+    akunEmail: 'otomatis@contoh.test',
+    akunSandi: 'sandi-uji-palsu',
+  };
+  store.setSetting('supabaseUrl', 'https://contoh-otomatis.supabase.co');
+  store.setSetting('anonKey', 'kunci-uji-palsu-c');
+  const oto = await gambar();
+  cek('otomatis: menyebut "Masuk otomatis sebagai"', oto.includes('Masuk otomatis sebagai'));
+  cek('otomatis: email akun tampil', oto.includes('otomatis@contoh.test'));
+  cek('otomatis: tidak ada formulir login', !oto.includes('id="form-auth"'));
+  cek('otomatis: tidak ada tombol Keluar', !oto.includes('id="logout"'));
+  cek('otomatis: tombol Sinkron sekarang tetap ada', oto.includes('id="sinkron-now"'));
+
+  // Akun otomatis ada tapi sesi belum terbentuk: tetap bukan formulir.
+  localStorage.removeItem(AUTH_KEY);
+  window.CATAT_BALIK.supabaseUrl = 'https://contoh-otomatis-2.supabase.co';
+  store.setSetting('supabaseUrl', 'https://contoh-otomatis-2.supabase.co');
+  const otoTanpaSesi = await gambar();
+  cek('otomatis tanpa sesi: tidak memunculkan formulir login', !otoTanpaSesi.includes('id="form-auth"'));
+  cek('otomatis tanpa sesi: menjelaskan akan masuk sendiri', otoTanpaSesi.includes('masuk sendiri'));
+  delete window.CATAT_BALIK;
 } catch (err) {
   cek('jalannya uji auth', false, err && err.stack ? err.stack : String(err));
 }

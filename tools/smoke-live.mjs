@@ -258,6 +258,13 @@ try {
     const teks = await res.text();
     lap.cek('config.js di situs live memuat URL project', teks.includes(URL_PROJ), `HTTP ${res.status}`);
     lap.cek('config.js di situs live memuat anon key', teks.includes(ANON.slice(0, 24)));
+    // Penyuntikan saat deploy benar-benar jalan: tanpa ini aplikasi akan
+    // meminta login lagi di perangkat baru, dan itu diam-diam.
+    const akunLive = (teks.match(/akunEmail:\s*'([^']*)'/) || [])[1] || '';
+    const sandiLive = (teks.match(/akunSandi:\s*'([^']*)'/) || [])[1] || '';
+    lap.cek('config.js di situs live membawa email akun otomatis', !!akunLive, 'akunEmail kosong — secret belum tersuntik');
+    lap.cek('config.js di situs live membawa sandi akun otomatis', sandiLive.length >= 8,
+      `panjang sandi ${sandiLive.length}`);
   } catch (err) {
     lap.cek('situs live bisa dihubungi', false, err.message);
   }

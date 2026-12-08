@@ -196,6 +196,24 @@ try {
   lap.cek('baris ber-deleted_at tetap terbawa pull cursor', !!terbawa && !!terbawa.deleted_at,
     `terbawa=${!!terbawa}`);
 
+  // 8b — DELETE sungguhan harus DITOLAK. Kredensial aplikasi tertanam di situs
+  //      publik, jadi siapa pun bisa memanggil REST-nya; tanpa policy DELETE,
+  //      yang terburuk hanya menandai terhapus, bukan memusnahkan.
+  let hapusDitolak = false;
+  let pesanHapus = '';
+  try {
+    await rest(`entries?id=eq.${masukId}`, { method: 'DELETE', headers: kepala });
+    const { data: sisa } = await rest(`entries?id=eq.${masukId}&select=id`, { headers: kepala });
+    // PostgREST membalas 204 walau tak ada baris yang kena policy; yang
+    // menentukan adalah barisnya masih ada atau tidak.
+    hapusDitolak = Array.isArray(sisa) && sisa.length === 1;
+    pesanHapus = hapusDitolak ? '' : 'baris benar-benar terhapus dari server';
+  } catch (err) {
+    hapusDitolak = [401, 403, 404].includes(err.status);
+    pesanHapus = hapusDitolak ? '' : err.message.slice(0, 160);
+  }
+  lap.cek('DELETE permanen ditolak (hanya soft delete yang diizinkan)', hapusDitolak, pesanHapus);
+
   // 9 — isolasi antar pengguna (perlu service_role untuk membuat akun uji)
   if (SERVICE) {
     const kepalaAdmin = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
@@ -233,10 +251,26 @@ try {
   try {
     if (token) {
       const kepala = headerRest(ANON, token);
-      for (const id of dibuat.entries) await rest(`entries?id=eq.${id}`, { method: 'DELETE', headers: kepala }).catch(() => {});
-      for (const id of dibuat.people) await rest(`people?id=eq.${id}`, { method: 'DELETE', headers: kepala }).catch(() => {});
-      const { data: sisa } = await rest(`entries?catatan=eq.${TANDA}&select=id`, { headers: kepala }).catch(() => ({ data: [] }));
-      lap.sama('baris uji terhapus bersih', (sisa || []).length, 0);
+      // Policy DELETE sudah dicabut, jadi pengguna biasa TIDAK bisa memusnahkan
+      // baris - itu memang yang diuji di atas. Untuk bersih-bersih dipakai
+      // service_role (menembus RLS) bila tersedia; tanpa itu baris uji hanya
+      // bisa ditandai terhapus, dan itu dilaporkan apa adanya.
+      if (SERVICE) {
+        const kepalaSvc = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' };
+        for (const id of dibuat.entries) await rest(`entries?id=eq.${id}`, { method: 'DELETE', headers: kepalaSvc }).catch(() => {});
+        for (const id of dibuat.people) await rest(`people?id=eq.${id}`, { method: 'DELETE', headers: kepalaSvc }).catch(() => {});
+        const { data: sisa } = await rest(`entries?catatan=eq.${TANDA}&select=id`, { headers: kepala }).catch(() => ({ data: [] }));
+        lap.sama('baris uji terhapus bersih', (sisa || []).length, 0);
+      } else {
+        const stempel = new Date().toISOString();
+        for (const id of dibuat.entries) {
+          await rest(`entries?id=eq.${id}`, { method: 'PATCH', headers: kepala, body: { deleted_at: stempel } }).catch(() => {});
+        }
+        for (const id of dibuat.people) {
+          await rest(`people?id=eq.${id}`, { method: 'PATCH', headers: kepala, body: { deleted_at: stempel } }).catch(() => {});
+        }
+        lap.info(`baris uji ditandai terhapus, bukan dimusnahkan (tidak ada service_role key). Cari "${TANDA}" bila ingin membersihkan manual.`);
+      }
     }
     if (penggunaUji && SERVICE) {
       await panggil(`${URL_PROJ}/auth/v1/admin/users/${penggunaUji}`, {

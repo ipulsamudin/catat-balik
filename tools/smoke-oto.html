@@ -1,0 +1,63 @@
+<!doctype html>
+<!--
+  Uji login otomatis terhadap Supabase SUNGGUHAN. Disalin ke akar sebagai
+  __smoke-oto.html oleh tools/cek-otomatis.mjs, lalu dihapus lagi.
+
+  Yang dibuktikan: perangkat yang BELUM PERNAH login (localStorage kosong, tidak
+  ada sesi tersimpan) tetap bisa menarik data, semata-mata karena akunEmail dan
+  akunSandi ada di config.js. Inilah inti fitur "tanpa login" - dan satu-satunya
+  cara menguji­nya adalah menembak server betulan.
+-->
+<meta charset="utf-8">
+<title>uji otomatis</title>
+<pre id="h">menjalankan…</pre>
+<img src="/__lambat?ms=12000" alt="" width="1" height="1">
+<script src="./config.js"></script>
+<script type="module">
+const DI_LOKAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
+if (!DI_LOKAL) {
+  document.getElementById('h').textContent = 'Halaman uji internal (localhost saja).';
+  document.title = 'uji otomatis dinonaktifkan';
+  throw new Error('smoke-oto hanya untuk localhost');
+}
+
+// Perangkat yang benar-benar baru: tidak ada sesi, tidak ada data lokal.
+localStorage.removeItem('catat-balik-auth');
+localStorage.removeItem('catat-balik:v1');
+
+const { otomatisAktif, akunOtomatis, sesi } = await import('./assets/js/supabase.js');
+const { sinkron } = await import('./assets/js/sync.js');
+const { data } = await import('./assets/js/store.js');
+
+const out = [];
+let gagal = 0;
+const cek = (nama, benar, detail = '') => {
+  out.push(`${benar ? 'ok   ' : 'GAGAL'} ${nama}${benar ? '' : ` — ${detail}`}`);
+  if (!benar) gagal++;
+};
+
+try {
+  cek('config.js membawa akun otomatis', otomatisAktif(), 'akunEmail/akunSandi kosong');
+  cek('belum ada sesi sebelum sinkron', (await sesi()) === null);
+
+  const s = await sinkron();
+  cek('sinkron berhasil tanpa login manual', s.state === 'tersinkron',
+    `state=${s.state} pesan=${s.pesan || '-'}`);
+
+  const sesudah = await sesi();
+  cek('sesi terbentuk sendiri', !!sesudah);
+  cek('sesi memakai akun dari config.js',
+    sesudah?.user?.email === akunOtomatis()?.email,
+    `sesi=${sesudah?.user?.email || '-'}`);
+
+  const d = data();
+  cek('data tertarik dari server', d.people.length > 0 || d.entries.length > 0,
+    `people=${d.people.length} entries=${d.entries.length}`);
+} catch (err) {
+  cek('jalannya uji otomatis', false, err && err.stack ? err.stack : String(err));
+}
+
+out.push(gagal ? `OTO GAGAL (${gagal})` : 'OTO OK');
+document.getElementById('h').textContent = out.join('\n');
+document.title = gagal ? 'OTO GAGAL' : 'OTO OK';
+</script>

@@ -12,6 +12,7 @@
     "setup:db": "node tools/setup-supabase.mjs",
     "cek:db": "node tools/cek-supabase.mjs",
     "smoke:live": "node tools/smoke-live.mjs",
+    "cek:oto": "node tools/cek-otomatis.mjs",
     "icons": "node tools/make-icons.mjs"
   },
   "license": "MIT"

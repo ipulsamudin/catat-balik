@@ -132,9 +132,14 @@ begin
     execute format(
       'create policy %I on public.%I for update to authenticated using (owner_id = auth.uid()) with check (owner_id = auth.uid())',
       t || '_update', t);
-    execute format(
-      'create policy %I on public.%I for delete to authenticated using (owner_id = auth.uid())',
-      t || '_delete', t);
+
+    -- Policy DELETE SENGAJA TIDAK DIBUAT (hanya di-drop di atas).
+    -- Aplikasi tidak pernah mengirim DELETE: penghapusan memakai soft delete
+    -- lewat kolom deleted_at (lihat hapusBaris() di assets/js/db.js), yang
+    -- secara teknis adalah UPDATE. Tanpa policy DELETE, tidak ada jalan
+    -- memusnahkan baris lewat API - penting karena kredensial aplikasi
+    -- tertanam di situs publik, jadi siapa pun bisa memanggil REST-nya.
+    -- Data yang ditandai terhapus masih bisa dikembalikan dari database.
   end loop;
 end;
 $$;

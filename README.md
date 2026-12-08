@@ -94,13 +94,28 @@ Tanpa langkah ini aplikasi tetap berfungsi penuh, hanya saja data hidup di satu 
 2. Buka **SQL Editor → New query**, tempel seluruh isi [`supabase/schema.sql`](supabase/schema.sql), tekan **Run**. Skrip ini membuat tabel, indeks, trigger, dan aturan keamanan (RLS). Aman dijalankan ulang.
 3. Buka **Project Settings → API**, salin **Project URL** dan **anon public key**.
 4. Buka aplikasi → tab **Lainnya → Pengaturan** → tempel keduanya → **Simpan koneksi**.
-5. Masih di halaman yang sama, isi email dan sandi lalu tekan **Daftar baru** (sekali saja), kemudian **Masuk**.
+5. Masih di halaman yang sama, isi email dan sandi akun Anda lalu tekan **Masuk**.
 6. Data lokal yang sudah ada otomatis diunggah. Indikator di pojok kanan atas berubah menjadi **Tersinkron**.
 7. Di perangkat lain: buka URL yang sama, isi URL + anon key, masuk dengan akun yang sama — data tertarik ke sana.
 
+Jalan pintasnya: `npm run setup:db` menyiapkan project, skema, dan akun sekaligus. Jalankan `npm run cek:db` sesudahnya untuk membuktikan RLS benar-benar mengunci.
+
 **Tentang anon key.** Kunci ini memang dirancang untuk publik. Yang menjaga data adalah *Row Level Security*: setiap baris terikat `owner_id = auth.uid()`, sehingga pemegang anon key tanpa login tidak bisa membaca atau menulis apa pun. Karena itu kunci boleh ditaruh di `config.js` dan ikut ter-commit bila Anda mau. Yang **tidak boleh** dipublikasikan adalah *service_role key*.
 
-Tip: bila tidak ingin repot konfirmasi email saat mendaftar, matikan **Authentication → Sign In / Providers → Email → Confirm email** di dashboard Supabase.
+### Login otomatis — baca ini sebelum memakainya
+
+`config.js` punya `akunEmail` dan `akunSandi`. Bila keduanya terisi, aplikasi **masuk sendiri** dan tidak pernah menampilkan formulir login di perangkat mana pun.
+
+Harganya tidak kecil, dan tidak bisa disiasati: aplikasi ini situs statis tanpa backend, jadi sandi itu ikut terkirim ke setiap pengunjung. **Siapa pun yang membuka alamat situs akan masuk sebagai Anda** — membaca seluruh catatan (nama, telepon, alamat, nominal) dan mengubahnya. Pilih ini hanya bila Anda memang tidak keberatan datanya terbuka untuk umum.
+
+Dua pembatas kerugian sudah dipasang:
+
+- **Sandi tidak ada di repo.** Kedua kunci itu kosong di git dan baru diisi saat deploy dari GitHub Secret `CATAT_BALIK_EMAIL` / `CATAT_BALIK_SANDI` lewat [`tools/suntik-config.mjs`](tools/suntik-config.mjs). Sandi di repo publik pasti ditemukan pemindai kredensial otomatis dan tersimpan selamanya di riwayat git.
+- **Penghapusan permanen ditutup.** `supabase/schema.sql` sengaja tidak membuat policy `DELETE`; aplikasi hanya memakai soft delete. Pengunjung iseng paling jauh bisa menandai baris terhapus, bukan memusnahkannya.
+
+Untuk mematikannya kembali: kosongkan kedua secret itu **dan reset sandi akun dari Dashboard Supabase**. Menghapus nilainya dari `config.js` saja tidak cukup — salinan yang sudah tersebar tetap berlaku.
+
+Tip: pendaftaran publik sebaiknya dimatikan (**Authentication → Sign In / Providers → Allow new users to sign up**) supaya orang lain tidak menumpang project Anda. `npm run setup:db` sudah melakukannya.
 
 ---
 

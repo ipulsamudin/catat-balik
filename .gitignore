@@ -17,3 +17,8 @@ catat-balik-*.xlsx
 # Keduanya jangan pernah ter-commit, termasuk bila proses uji mati sebelum bersih-bersih.
 __smoke-*.html
 __live-*.html
+
+# Cadangan config.js milik tools/cek-otomatis.mjs. Keberadaannya berarti uji itu
+# mati sebelum sempat memulihkan config.js - dan config.js saat itu bisa memuat
+# sandi sungguhan. Pulihkan dari berkas ini sebelum commit apa pun.
+__config-cadangan.js
