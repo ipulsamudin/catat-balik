@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+  Uji kesiapan offline. Disalin ke akar sebagai __smoke-cache.html oleh
+  tools/smoke.mjs, lalu dihapus lagi.
+
+  Kenapa begini: Chrome headless dengan --dump-dom menutup proses segera setelah
+  DOM dicetak, sehingga registrasi service worker sering belum sempat ditulis ke
+  disk dan instalasi cache terpotong. Jadi yang diuji di sini adalah hal yang
+  benar-benar menentukan: dalam satu sesi, service worker aktif dan SELURUH
+  daftar ASET di sw.js berhasil masuk cache. Event load ditahan oleh gambar
+  /__lambat agar instalasi punya waktu selesai.
+
+  Daftar yang diharapkan dibaca langsung dari sw.js, jadi uji ini tidak bisa
+  basi ketika daftar precache berubah.
+-->
+<meta charset="utf-8">
+<title>uji cache</title>
+<pre id="h">menjalankan…</pre>
+<img src="/__lambat?ms=9000" alt="" width="1" height="1">
+<script type="module">
+// PENGAMAN: halaman ini ikut ter-deploy bersama repo (pages.yml mengunggah '.'),
+// dan ia mendaftarkan service worker serta mengaduk cache aplikasi. Di luar
+// localhost ia menolak jalan. Sama seperti pengaman di smoke-aksi.html.
+const DI_LOKAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
+if (!DI_LOKAL) {
+  document.getElementById('h').textContent =
+    'Halaman uji internal. Hanya bisa dijalankan di localhost.';
+  document.title = 'uji cache dinonaktifkan';
+  throw new Error('smoke-cache hanya untuk localhost');
+}
+
+const out = [];
+let gagal = 0;
+const cek = (nama, benar, detail = '') => {
+  out.push(`${benar ? 'ok   ' : 'GAGAL'} ${nama}${benar ? '' : ` — ${detail}`}`);
+  if (!benar) gagal++;
+};
+
+try {
+  const teks = await (await fetch('./sw.js', { cache: 'no-store' })).text();
+  const versi = (teks.match(/const VERSI = '([^']+)'/) || [])[1];
+  const aset = [...(teks.match(/const ASET = \[([\s\S]*?)\];/) || [, ''])[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  cek('daftar ASET terbaca dari sw.js', aset.length > 10, `terbaca ${aset.length}`);
+
+  const reg = await navigator.serviceWorker.register('./sw.js');
+  await navigator.serviceWorker.ready;
+  cek('service worker terpasang dan aktif', !!(reg.active || navigator.serviceWorker.controller));
+
+  // Instalasi mengisi cache secara asinkron; tunggu sampai lengkap atau waktu habis.
+  const cache = await caches.open(versi);
+  let hilang = [];
+  const batas = Date.now() + 7000;
+  do {
+    hilang = [];
+    for (const jalur of aset) {
+      if (!(await cache.match(jalur))) hilang.push(jalur);
+    }
+    if (hilang.length) await new Promise((r) => setTimeout(r, 400));
+  } while (hilang.length && Date.now() < batas);
+
+  cek(`seluruh ${aset.length} berkas precache tersimpan di cache "${versi}"`,
+    hilang.length === 0, `belum tersimpan: ${hilang.join(', ')}`);
+
+  const shell = await cache.match('./index.html');
+  cek('kerangka aplikasi bisa dilayani dari cache saat offline', !!shell);
+  if (shell) {
+    const isi = await shell.text();
+    cek('isi kerangka utuh (ada #view dan tabbar)', isi.includes('id="view"') && isi.includes('tabbar'));
+  }
+
+  const vendor = await cache.match('./vendor/supabase-js-2.58.0.esm.js');
+  cek('pustaka Supabase ikut tersimpan (sinkron tetap siap setelah offline)', !!vendor);
+} catch (err) {
+  cek('jalannya uji cache', false, err && err.message ? err.message : String(err));
+}
+
+out.push(gagal ? `CACHE GAGAL (${gagal})` : 'CACHE OK');
+document.getElementById('h').textContent = out.join('\n');
+document.title = gagal ? 'CACHE GAGAL' : 'CACHE OK';
+</script>

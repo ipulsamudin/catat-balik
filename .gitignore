@@ -11,3 +11,9 @@ node_modules/
 catat-balik-backup-*.json
 catat-balik-*.csv
 catat-balik-*.xlsx
+
+# Berkas uji sementara, ditulis ke akar lalu dihapus lagi oleh tools/.
+# __smoke-* mengosongkan data; __live-sesi.html memuat access_token sungguhan.
+# Keduanya jangan pernah ter-commit, termasuk bila proses uji mati sebelum bersih-bersih.
+__smoke-*.html
+__live-*.html

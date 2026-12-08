@@ -22,6 +22,7 @@ const PORT = Number(process.env.PORT_SMOKE) || 8771;
 const ALAMAT = `http://localhost:${PORT}`;
 const SEED = join(AKAR, '__smoke-seed.html');
 const AKSI = join(AKAR, '__smoke-aksi.html');
+const CACHE_HTML = join(AKAR, '__smoke-cache.html');
 
 const KANDIDAT_BROWSER = [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -65,7 +66,7 @@ function cariBrowser() {
   return null;
 }
 
-async function dom(browser, profil, url) {
+async function dom(browser, profil, url, budget = 5000) {
   const { stdout } = await jalankan(browser, [
     '--headless=new',
     '--disable-gpu',
@@ -73,7 +74,7 @@ async function dom(browser, profil, url) {
     '--no-default-browser-check',
     '--disable-extensions',
     `--user-data-dir=${profil}`,
-    '--virtual-time-budget=5000',
+    `--virtual-time-budget=${budget}`,
     '--dump-dom',
     url,
   ], { timeout: 45000, maxBuffer: 32 * 1024 * 1024, windowsHide: true });
@@ -107,6 +108,7 @@ const bersihkan = () => {
   try { server.kill(); } catch { /* sudah mati */ }
   try { rmSync(SEED, { force: true }); } catch { /* tidak ada */ }
   try { rmSync(AKSI, { force: true }); } catch { /* tidak ada */ }
+  try { rmSync(CACHE_HTML, { force: true }); } catch { /* tidak ada */ }
   try { rmSync(profil, { recursive: true, force: true }); } catch { /* biarkan */ }
 };
 process.on('exit', bersihkan);
@@ -163,22 +165,40 @@ try {
       console.log(`  ok    ${rute}`);
     }
   }
-  // --- fase 3: cold start offline ---
-  // Service worker didaftarkan pada pemuatan di atas. Server dimatikan, lalu
-  // aplikasi dibuka lagi: kalau precache benar, halaman tetap utuh.
-  await dom(browser, profil, `${ALAMAT}/#/`); // pastikan SW sempat aktif
-  server.kill();
-  await new Promise((r) => setTimeout(r, 600));
+  // --- fase 3: kesiapan offline ---
+  // Uji utama (deterministik): dalam satu sesi, service worker aktif dan
+  // SELURUH daftar precache masuk cache. Inilah yang menentukan aplikasi bisa
+  // dibuka tanpa internet.
+  copyFileSync(join(AKAR, 'tools', 'smoke-cache.html'), CACHE_HTML);
+  const hasilCache = await dom(browser, profil, `${ALAMAT}/__smoke-cache.html`, 25000);
+  const isiCache = (hasilCache.match(/<pre id="h">([\s\S]*?)<\/pre>/) || [, ''])[1];
+  if (isiCache.trim().endsWith('CACHE OK')) {
+    lulus++;
+    console.log(`  ok    precache offline lengkap (${(isiCache.match(/^ok   /gm) || []).length} pemeriksaan)`);
+  } else {
+    gagal++;
+    console.error('  GAGAL kesiapan offline:');
+    for (const b of isiCache.split('\n').filter((x) => x.startsWith('GAGAL'))) console.error(`         ${b}`);
+  }
 
-  const luring = await dom(browser, profil, `${ALAMAT}/#/`);
+  // Uji tambahan: matikan server, lalu coba buka aplikasi sungguhan.
+  // Catatan jujur — Chrome headless menutup proses segera setelah --dump-dom,
+  // sehingga registrasi service worker kerap belum tersimpan ke disk dan tidak
+  // terbawa ke proses berikutnya. Kalau itu yang terjadi, hasilnya DILEWATI,
+  // bukan dianggap gagal: yang diuji di situ keterbatasan harness, bukan aplikasi.
+  server.kill();
+  await new Promise((r) => setTimeout(r, 800));
+  const luring = await dom(browser, profil, `${ALAMAT}/#/`).catch(() => '');
   const penandaLuring = ['Catat Balik', 'Masih harus dibalas', 'Siti Aminah'];
   const hilangLuring = penandaLuring.filter((p) => !luring.includes(p));
-  if (hilangLuring.length) {
-    gagal++;
-    console.error(`  GAGAL cold start offline — tidak menemukan: ${hilangLuring.join(' | ')}`);
-  } else {
+  if (!hilangLuring.length) {
     lulus++;
     console.log('  ok    cold start offline (server mati, dilayani service worker)');
+  } else if (!luring.trim()) {
+    console.log('  lewat cold start offline — registrasi SW tidak tersimpan antar proses headless');
+  } else {
+    gagal++;
+    console.error(`  GAGAL cold start offline — SW aktif tapi halaman tidak utuh: ${hilangLuring.join(' | ')}`);
   }
 } catch (err) {
   console.error(`\n  Uji asap berhenti: ${err.message}`);

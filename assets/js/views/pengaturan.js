@@ -18,7 +18,6 @@ export async function render(host, ctx) {
   const s = data().settings;
   const cfg = konfigurasi();
   const k = kuota();
-  const sesiAktif = terkonfigurasi() ? await sesi() : null;
 
   host.innerHTML = `
     ${judul('Pengaturan')}
@@ -52,7 +51,7 @@ export async function render(host, ctx) {
         </div>
       </form>
 
-      ${cfg.url && cfg.key ? blokAuth(sesiAktif) : ''}
+      <div id="blok-auth">${cfg.url && cfg.key ? '<p class="small muted">Memeriksa sesi…</p>' : ''}</div>
     </div>
 
     <div class="card">
@@ -115,6 +114,18 @@ export async function render(host, ctx) {
   });
 
   ikat(host, ctx);
+
+  // Sesi dibaca SETELAH kerangka tampil. klien() mengimpor pustaka Supabase
+  // secara dinamis; menunggunya sebelum menulis innerHTML membuat seluruh
+  // halaman Pengaturan kosong selama impor itu berjalan — paling terasa pada
+  // pemuatan pertama, sebelum service worker sempat menyimpan pustakanya.
+  // Aman diikat belakangan: pada() memasang pendengar di host (delegasi), jadi
+  // tombol yang disuntik di sini tetap tertangkap.
+  if (terkonfigurasi()) {
+    const sesiAktif = await sesi();
+    const slot = host.querySelector('#blok-auth');
+    if (slot && slot.isConnected) slot.innerHTML = blokAuth(sesiAktif);
+  }
 }
 
 function blokAuth(sesiAktif) {

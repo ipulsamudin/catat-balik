@@ -6,6 +6,6 @@
 // di setiap perangkat. Anon key memang aman dipublikasikan SELAMA Row Level
 // Security aktif di Supabase (lihat supabase/schema.sql).
 window.CATAT_BALIK = {
-  supabaseUrl: '',
-  anonKey: '',
+  supabaseUrl: 'https://gpsdplzkrxjcqmntjgsy.supabase.co',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdwc2RwbHprcnhqY3FtbnRqZ3N5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2ODU4OTYsImV4cCI6MjExMjI2MTg5Nn0.KKY9WMyYgPZiEvX420ZqWI4PCLsDuJFDss8EKWFiFZ4',
 };

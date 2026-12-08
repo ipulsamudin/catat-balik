@@ -29,6 +29,19 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://localhost:${PORT}`);
     let jalur = decodeURIComponent(url.pathname);
+
+    // Endpoint penunda khusus pengujian: halaman uji memuatnya sebagai <img>
+    // agar event load tertahan sampai kerja asinkron (sinkron ke Supabase)
+    // selesai, sebelum browser headless menutup halaman.
+    if (jalur === '/__lambat') {
+      const ms = Math.min(30000, Math.max(0, Number(url.searchParams.get('ms')) || 1000));
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'image/gif', 'cache-control': 'no-store' });
+        res.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
+      }, ms);
+      return;
+    }
+
     if (jalur.endsWith('/')) jalur += 'index.html';
 
     const berkas = join(AKAR, normalize(jalur).replace(/^(\.\.[/\\])+/, ''));

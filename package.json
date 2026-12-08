@@ -9,6 +9,9 @@
     "test": "node tools/selftest.mjs && node tools/cek-impor.mjs",
     "smoke": "node tools/smoke.mjs",
     "test:all": "npm test && npm run smoke",
+    "setup:db": "node tools/setup-supabase.mjs",
+    "cek:db": "node tools/cek-supabase.mjs",
+    "smoke:live": "node tools/smoke-live.mjs",
     "icons": "node tools/make-icons.mjs"
   },
   "license": "MIT"
