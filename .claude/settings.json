@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(npx skills *)",
+      "Bash(npx -y skills *)",
+      "Bash(npx --yes skills *)",
+      "Bash(npx skills@latest *)",
+      "Bash(npx -y skills@latest *)",
+      "Bash(npx --yes skills@latest *)",
+      "Bash(bunx skills *)",
+      "Bash(pnpm dlx skills *)",
+      "PowerShell(npx skills *)",
+      "PowerShell(npx -y skills *)",
+      "PowerShell(npx --yes skills *)",
+      "PowerShell(npx skills@latest *)",
+      "PowerShell(npx -y skills@latest *)",
+      "PowerShell(npx --yes skills@latest *)",
+      "PowerShell(bunx skills *)",
+      "PowerShell(pnpm dlx skills *)",
+      "WebFetch(domain:skills.sh)",
+      "WebFetch(domain:*.skills.sh)",
+      "WebFetch(domain:surge.sh)",
+      "WebFetch(domain:*.surge.sh)"
+    ]
+  }
+}
